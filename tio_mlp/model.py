@@ -18,6 +18,10 @@ def build_activation(name: str) -> nn.Module:
         return nn.LeakyReLU(negative_slope=0.01)
     if name == "gelu":
         return nn.GELU()
+    if name == "silu":
+        return nn.SiLU()
+    if name == "elu":
+        return nn.ELU()
     if name == "tanh":
         return nn.Tanh()
     if name == "sigmoid":
@@ -68,7 +72,7 @@ class MLP(nn.Module):
 
     def _init_weights(self, module: nn.Module) -> None:
         if isinstance(module, nn.Linear):
-            if self.activation_name in ("relu", "leaky_relu", "gelu"):
+            if self.activation_name in ("relu", "leaky_relu", "gelu", "silu", "elu"):
                 nn.init.kaiming_normal_(module.weight, nonlinearity="relu")
             else:
                 nn.init.xavier_uniform_(module.weight)

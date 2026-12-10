@@ -19,7 +19,7 @@ class ModelTest(unittest.TestCase):
         self.assertGreater(count_parameters(model), 0)
 
     def test_all_activations_work(self):
-        for activation in ("relu", "leaky_relu", "gelu", "tanh", "sigmoid"):
+        for activation in ("relu", "leaky_relu", "gelu", "silu", "elu", "tanh", "sigmoid"):
             model = MLP(hidden_sizes=(8,), activation=activation)
             output = model(torch.randn(4, 1, 28, 28))
             self.assertEqual(tuple(output.shape), (4, 10))

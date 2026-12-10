@@ -187,7 +187,7 @@ Dostępne zestawy:
 | Zestaw | Co porównuje |
 |---|---|
 | `architecture` | `64`, `128`, `256-128`, `512-256`, `256-128-64` |
-| `activation` | `relu`, `leaky_relu`, `gelu`, `tanh`, `sigmoid` |
+| `activation` | `relu`, `leaky_relu`, `gelu`, `tanh`, `sigmoid` (dostępne też `silu`, `elu`) |
 | `optimizer` | Adam, AdamW, SGD z momentum |
 | `learning_rate` | `1e-4` … `1e-2` |
 | `batch_size` | 32, 64, 128, 256 |
@@ -195,7 +195,15 @@ Dostępne zestawy:
 | `dropout` | 0.0, 0.2, 0.5 (przydatne w zadaniu 5) |
 | `batchnorm` | bez / z BatchNorm (przydatne w zadaniu 5) |
 | `seeds` | ten sam model na wielu ziarnach — ocena stabilności |
-| `all` | wszystkie powyższe poza `seeds` |
+| `depth` | 2 / 4 / 6 warstw ukrytych, każda bez i z BatchNorm + Dropout 0,2 (zad. 5) |
+| `regularization` | 6 warstw: brak / dropout 0,2 / dropout 0,5 / BN / BN + dropout (zad. 5) |
+| `activation_deep` | DNN: `relu`, `gelu`, `silu`, `elu`, `tanh`, `sigmoid` (zad. 5) |
+| `training_strategy` | DNN: stały lr, `cosine`, `plateau`, label smoothing 0,1 (zad. 5) |
+| `dnn_vs_mlp` | MLP `256-128` vs DNN, każdy bez i z augmentacją `affine` (zad. 5) |
+| `final` | MLP vs DNN, oba z augmentacją `affine` i schedulerem `cosine` (zad. 5) |
+| `zad4` | grupa: `architecture` … `augmentation` |
+| `zad5` | grupa: `depth`, `regularization`, `activation_deep`, `training_strategy`, `dnn_vs_mlp`, `final` |
+| `all` | wszystkie zestawy poza `seeds` |
 
 Każdy wariant zmienia **jeden** element względem konfiguracji bazowej. Wyjątkiem
 jest `optimizer / sgd_momentum_lr0.05`, gdzie oprócz optymalizatora ustawiono
@@ -205,12 +213,21 @@ różnymi ziarnami (`seed`, `seed + 1000`, …). Ziarno podziału danych
 (`--split-seed`) jest stałe, więc wszystkie warianty widzą dokładnie ten sam
 podział train/val/test.
 
+Zestawy zadania 5 ustawiają jawnie wszystkie badane czynniki (architekturę,
+aktywację, dropout, BN, augmentację, scheduler), a z CLI biorą tylko epoki,
+batch, lr i optymalizator. DNN to `512-512-256-256-128-64` + BatchNorm +
+Dropout 0,2 + ReLU. Ta sama konfiguracja występuje w kilku zestawach; trening
+jest deterministyczny, więc identyczna konfiguracja z tym samym ziarnem jest
+trenowana tylko raz, a jej wynik jest używany ponownie.
+
 W katalogu `runs/experiments/<nazwa>_<data>/` powstają:
 
 - `runs.csv` — wynik każdego pojedynczego uruchomienia,
 - `summary.csv` — średnia ± odchylenie standardowe dla każdego wariantu,
-- `report.md` — raport z tabelami, wykresami i automatycznymi wnioskami,
+- `report.md` — raport: accuracy, precyzja, czułość, F1, strata, gap train-val, F1 per klasa, najczęstsze pomyłki,
 - `comparison_<zestaw>.png` — wykres słupkowy z błędami,
+- `curves_<zestaw>.png` — walidacyjna dokładność i strata w epokach (średnia po ziarnach),
+- `confusion_<zestaw>_best.png` — macierz pomyłek najlepszego wariantu (suma po ziarnach),
 - podkatalogi `/<zestaw>/<wariant>/seed_<seed>/` z pełnymi artefaktami.
 
 ## Przykładowy wynik
@@ -281,13 +298,18 @@ python -m unittest discover -s tests -v
 
 ## Zadanie 5
 
-Do porównania MLP z głębszą siecią wystarczy zwiększyć `--hidden-sizes` oraz
-włączyć `--dropout` i `--batchnorm`, np.:
+Głęboka sieć (DNN) jest tą samą klasą `MLP` z większą liczbą warstw oraz
+BatchNorm i Dropoutem. Pełne badanie zadania 5:
 
 ```bash
-python run.py train --hidden-sizes 512 256 128 64 --dropout 0.3 --batchnorm --epochs 20
-python run.py experiment --suite dropout batchnorm --repeats 3 --epochs 20
+python run.py experiment --suite zad5 --repeats 3 --epochs 20 --batch-size 128 --num-workers 8
 ```
 
-Warto wtedy uruchomić również `--suite architecture` na tej samej konfiguracji
-bazowej, aby porównać płytki i głęboki model w identycznych warunkach.
+Pojedynczy trening DNN:
+
+```bash
+python run.py train --hidden-sizes 512 512 256 256 128 64 --dropout 0.2 --batchnorm \
+    --epochs 20 --batch-size 128
+```
+
+Wyniki i wnioski: `Wyniki_Zadanie_4.md`, `Wyniki_Zadanie_5.md`.

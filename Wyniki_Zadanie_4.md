@@ -225,7 +225,7 @@ Pomyłki są **symetryczne i mają sens wizualny**: 4↔9 (różnią się tylko 
 ## 7. Uwagi do kodu (z analizy repozytorium)
 
 - Kod pozwala przeprowadzić wszystkie wymagane w zadaniu 4 badania: przygotowanie i podział danych, augmentację, projekt sieci, dobór hiperparametrów, wielokrotne uruchomienia i wszystkie wymagane metryki.
-- Automatyczny `report.md` podaje tylko accuracy i F1. Precyzję, czułość, metryki per klasa i zagregowaną macierz pomyłek w tym dokumencie wyliczono dodatkowo z plików `metrics.json`.
+- W czasie tych eksperymentów automatyczny `report.md` podawał tylko accuracy i F1. Precyzję, czułość, metryki per klasa i zagregowaną macierz pomyłek wyliczono dodatkowo z plików `metrics.json`. Od zadania 5 raport zawiera je sam.
 - Kolejność danych zależy od `--num-workers` (inna wartość daje inne wyniki przy tym samym ziarnie). Dla porównywalności wszystkie eksperymenty używały `--num-workers 8`.
 - `Zasady zaliczenia.md` wymagają implementacji „zasadniczych algorytmów” bez zewnętrznych bibliotek. Projekt używa PyTorch do modelu i backpropagacji. README powołuje się na zgodę prowadzącego, warto mieć to potwierdzone.
-- Do zadania 5 kod jest już przygotowany (`--dropout`, `--batchnorm`, dowolna głębokość, zestawy `dropout` i `batchnorm`). Brakuje jeszcze np. bardziej zaawansowanych aktywacji (SiLU/ELU) i zestawu porównującego płytkie MLP z głęboką siecią w jednym raporcie.
+- Na potrzeby zadania 5 dodano aktywacje SiLU i ELU oraz zestawy `depth`, `regularization`, `activation_deep`, `training_strategy`, `dnn_vs_mlp` i `final` (zob. `Wyniki_Zadanie_5.md`).

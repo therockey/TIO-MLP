@@ -6,7 +6,7 @@ import argparse
 from dataclasses import fields
 
 from .config import ACTIVATIONS, AUGMENTATIONS, OPTIMIZERS, SCHEDULERS, Config
-from .experiments import SUITE_NAMES
+from .experiments import SUITE_GROUPS, SUITE_NAMES
 
 
 def _add_common_arguments(parser: argparse.ArgumentParser) -> None:
@@ -127,9 +127,9 @@ def build_parser() -> argparse.ArgumentParser:
     experiment_parser.add_argument(
         "--suite",
         nargs="+",
-        choices=(*SUITE_NAMES, "all"),
+        choices=(*SUITE_NAMES, *SUITE_GROUPS),
         default=["architecture"],
-        help="zestawy eksperymentów; 'all' uruchamia wszystkie poza 'seeds'",
+        help="zestawy eksperymentów; grupy: all (wszystkie poza seeds), zad4, zad5",
     )
     experiment_parser.add_argument(
         "--repeats", type=int, default=3, help="liczba ziaren na każdy wariant"

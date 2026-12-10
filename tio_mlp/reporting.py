@@ -180,10 +180,46 @@ def plot_suite_comparison(
     plt.close(figure)
 
 
+def plot_suite_curves(
+    histories: dict[str, list[list[dict]]],
+    suite: str,
+    path: Path | str,
+) -> None:
+    """Walidacyjna dokładność i strata w kolejnych epokach (średnia po ziarnach)."""
+    if not histories:
+        return
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure, axes = plt.subplots(1, 2, figsize=(13, 4.2))
+    lowest_acc = 1.0
+    for variant, runs in histories.items():
+        runs = [run for run in runs if run]
+        if not runs:
+            continue
+        epochs = min(len(run) for run in runs)
+        x = np.arange(1, epochs + 1)
+        accuracy = np.mean([[row["val_accuracy"] for row in run[:epochs]] for run in runs], axis=0)
+        loss = np.mean([[row["val_loss"] for row in run[:epochs]] for run in runs], axis=0)
+        lowest_acc = min(lowest_acc, float(accuracy[min(2, epochs - 1):].min()))
+        axes[0].plot(x, accuracy * 100, marker=".", label=variant)
+        axes[1].plot(x, loss, marker=".", label=variant)
+    axes[0].set_title(f"{suite}: dokładność walidacyjna [%]")
+    axes[0].set_ylim(max(lowest_acc * 100 - 0.5, 90.0), 99.5)
+    axes[1].set_title(f"{suite}: strata walidacyjna")
+    for axis in axes:
+        axis.set_xlabel("epoka")
+        axis.grid(alpha=0.3)
+    axes[0].legend(fontsize=8)
+    figure.tight_layout()
+    figure.savefig(path, dpi=130)
+    plt.close(figure)
+
+
 def _markdown_table(rows: list[dict]) -> list[str]:
     lines = [
-        "| Wariant | Konfiguracja | Accuracy (test) | Macro-F1 (test) | Czas / uruchomienie |",
-        "|---|---|---|---|---|",
+        "| Wariant | Konfiguracja | Parametry | Accuracy | Precyzja | Czułość | Macro-F1 "
+        "| Test loss | Najl. epoka | Gap train-val | Czas |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         configuration = (
@@ -191,16 +227,55 @@ def _markdown_table(rows: list[dict]) -> list[str]:
             f"opt={row['optimizer']}, lr={row['lr']:g}, bs={row['batch_size']}, "
             f"dropout={row['dropout']:g}, bn={row['batchnorm']}, aug={row['augment']}"
         )
+        if row.get("scheduler", "none") != "none":
+            configuration += f", sched={row['scheduler']}"
+        if float(row.get("label_smoothing", 0.0)) > 0:
+            configuration += f", ls={float(row['label_smoothing']):g}"
         lines.append(
-            "| {variant} | {configuration} | {accuracy} | {f1} | {seconds:.1f} s |".format(
+            "| {variant} | {configuration} | {params} | {acc} | {prec} | {rec} | {f1} "
+            "| {loss:.4f} | {epoch:.1f} | {gap:.2f} pp | {seconds:.0f} s |".format(
                 variant=row["variant"],
                 configuration=configuration,
-                accuracy=_format_pm(row["test_accuracy_mean"], row["test_accuracy_std"]),
+                params=f"{int(row['parameters_mean']):,}".replace(",", " "),
+                acc=_format_pm(row["test_accuracy_mean"], row["test_accuracy_std"]),
+                prec=_format_pm(row["test_macro_precision_mean"], row["test_macro_precision_std"]),
+                rec=_format_pm(row["test_macro_recall_mean"], row["test_macro_recall_std"]),
                 f1=_format_pm(row["test_macro_f1_mean"], row["test_macro_f1_std"]),
+                loss=row["test_loss_mean"],
+                epoch=row["best_epoch_mean"],
+                gap=row["train_val_gap_mean"] * 100,
                 seconds=row["train_seconds_mean"],
             )
         )
     return lines
+
+
+def _per_class_table(rows: list[dict], num_classes: int = 10) -> list[str]:
+    header = "| Wariant | " + " | ".join(f"F1 {index}" for index in range(num_classes)) + " |"
+    lines = [header, "|---" * (num_classes + 1) + "|"]
+    for row in rows:
+        values = [row[f"test_f1_{index}_mean"] * 100 for index in range(num_classes)]
+        worst = int(np.argmin(values))
+        cells = [
+            f"**{value:.2f}**" if index == worst else f"{value:.2f}"
+            for index, value in enumerate(values)
+        ]
+        lines.append(f"| {row['variant']} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def _top_confusions(matrix: np.ndarray, runs: int, top: int = 5) -> str:
+    off = np.asarray(matrix, dtype=np.float64).copy()
+    np.fill_diagonal(off, 0)
+    order = np.argsort(-off.ravel())[:top]
+    parts = []
+    for flat in order:
+        true, pred = divmod(int(flat), off.shape[1])
+        if off[true, pred] <= 0:
+            break
+        parts.append(f"{true}→{pred} ({off[true, pred] / runs:.1f})")
+    errors = off.sum() / runs
+    return f"średnio {errors:.0f} błędów na model; najczęstsze pomyłki: " + ", ".join(parts)
 
 
 def write_report(
@@ -210,14 +285,16 @@ def write_report(
     cfg: Config,
     run_root: Path | str,
     repeats: int,
+    confusions: dict[str, list[list[int]]] | None = None,
 ) -> None:
     """Tworzy raport Markdown z tabelami, wykresami i automatycznymi obserwacjami."""
     path = Path(path)
     run_root = Path(run_root)
     path.parent.mkdir(parents=True, exist_ok=True)
+    confusions = confusions or {}
 
     lines: list[str] = [
-        "# Raport z eksperymentów — MNIST MLP",
+        "# Raport z eksperymentów — MNIST MLP / DNN",
         "",
         "## Konfiguracja bazowa",
         "",
@@ -227,7 +304,11 @@ def write_report(
         "",
         "Model jest wybierany na podstawie walidacyjnego macro-F1, a wszystkie",
         "podane niżej metryki są liczone na **nietkniętym zbiorze testowym**.",
-        "Wartości to średnia ± odchylenie standardowe po powtórzeniach.",
+        "Wartości to średnia ± odchylenie standardowe po powtórzeniach; precyzja,",
+        "czułość i F1 są uśrednione makro po klasach. „Gap train-val” to różnica",
+        "dokładności trening - walidacja w wybranej epoce (miara przeuczenia; przy",
+        "augmentacji dokładność treningowa jest liczona na zniekształconych obrazach).",
+        "Strata testowa przy label smoothing nie jest porównywalna z pozostałymi.",
         "",
         "## Zestawy eksperymentów",
         "",
@@ -242,10 +323,17 @@ def write_report(
         lines.append("")
         lines.extend(_markdown_table(rows))
         lines.append("")
-        plot_name = f"comparison_{suite}.png"
-        if (run_root / plot_name).exists():
-            lines.append(f"![Porównanie {suite}]({plot_name})")
-            lines.append("")
+        for plot_name, title in (
+            (f"comparison_{suite}.png", "Porównanie"),
+            (f"curves_{suite}.png", "Krzywe walidacyjne"),
+        ):
+            if (run_root / plot_name).exists():
+                lines.append(f"![{title} {suite}]({plot_name})")
+                lines.append("")
+        lines.append("F1 per klasa (%, pogrubiona najsłabsza klasa wariantu):")
+        lines.append("")
+        lines.extend(_per_class_table(rows))
+        lines.append("")
         best = rows[0]
         worst = rows[-1]
         spread = (best["test_macro_f1_mean"] - worst["test_macro_f1_mean"]) * 100
@@ -255,6 +343,17 @@ def write_report(
             f"Różnica macro-F1 między najlepszym i najgorszym wariantem: "
             f"**{spread:.2f} pp**."
         )
+        matrix = confusions.get(f"{suite}/{best['variant']}")
+        if matrix is not None:
+            lines.append("")
+            lines.append(
+                f"Macierz pomyłek najlepszego wariantu (suma po ziarnach): "
+                f"{_top_confusions(np.asarray(matrix), int(best['runs']))}."
+            )
+            plot_name = f"confusion_{suite}_best.png"
+            if (run_root / plot_name).exists():
+                lines.append("")
+                lines.append(f"![Macierz pomyłek {suite}]({plot_name})")
         lines.append("")
 
     if summary_rows:
@@ -282,7 +381,8 @@ def write_report(
                 "",
                 "- `runs.csv` — wyniki każdego uruchomienia (każde ziarno osobno),",
                 "- `summary.csv` — agregacja średnia ± odchylenie standardowe,",
-                "- `comparison_*.png` — wykresy porównawcze,",
+                "- `comparison_*.png` — wykresy porównawcze, `curves_*.png` — krzywe walidacyjne,",
+                "- `confusion_*_best.png` — macierz pomyłek najlepszego wariantu zestawu,",
                 "- `*/**/metrics.json` — metryki, macierz pomyłek i informacje o modelu.",
                 "",
             ]
