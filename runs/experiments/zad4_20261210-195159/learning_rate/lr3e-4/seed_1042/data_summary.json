@@ -1,0 +1,93 @@
+{
+  "sizes": {
+    "train": 54999,
+    "val": 5001,
+    "test": 10000
+  },
+  "class_names": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9"
+  ],
+  "class_counts": {
+    "train": [
+      5429,
+      6180,
+      5462,
+      5620,
+      5355,
+      4969,
+      5425,
+      5743,
+      5363,
+      5453
+    ],
+    "val": [
+      494,
+      562,
+      496,
+      511,
+      487,
+      452,
+      493,
+      522,
+      488,
+      496
+    ],
+    "test": [
+      980,
+      1135,
+      1032,
+      1010,
+      982,
+      892,
+      958,
+      1028,
+      974,
+      1009
+    ]
+  },
+  "normalization": {
+    "mean": [
+      0.13065142929553986
+    ],
+    "std": [
+      0.30810168385505676
+    ]
+  },
+  "validation": {
+    "train": {
+      "name": "train",
+      "samples": 60000,
+      "image_shape": [
+        28,
+        28
+      ],
+      "pixel_min": 0,
+      "pixel_max": 255,
+      "label_min": 0,
+      "label_max": 9,
+      "missing_values": 0
+    },
+    "test": {
+      "name": "test",
+      "samples": 10000,
+      "image_shape": [
+        28,
+        28
+      ],
+      "pixel_min": 0,
+      "pixel_max": 255,
+      "label_min": 0,
+      "label_max": 9,
+      "missing_values": 0
+    }
+  }
+}
